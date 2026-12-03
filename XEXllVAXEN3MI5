@@ -59,7 +59,7 @@
 
 
 
-
+setDefaultTab("Tools")
 --[[
   ===================================================
    Script: Lista Enemigos (VIP Tracker & Exiva)
