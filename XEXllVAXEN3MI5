@@ -1,0 +1,736 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+--[[
+  ===================================================
+   Script: Lista Enemigos (VIP Tracker & Exiva)
+   Creado por: Undersky
+  ===================================================
+]]
+
+storage.vipTracker = storage.vipTracker or {}
+storage.vipTracker.players = storage.vipTracker.players or {}
+storage.vipTracker.status = storage.vipTracker.status or {}
+storage.vipTracker.checked = storage.vipTracker.checked or {}
+storage.vipTracker.enabled = storage.vipTracker.enabled or false
+storage.vipTracker.vocations = storage.vipTracker.vocations or {}
+storage.vipTracker.veryFar = storage.vipTracker.veryFar or {}
+
+-- VENTANA PRINCIPAL
+local trackerWindow = setupUI([[
+MiniWindow
+  id: enemyTrackerWindow
+  !text: tr('Lista Enemigos')
+  height: 360
+  width: 190
+  background-color: #111A24
+  @onClose: self:hide()
+  &save: true
+
+  MiniWindowContents
+    background-color: #111A24
+    padding: 4
+
+    Label
+      id: authorTag
+      !text: tr('By Undersky')
+      color: #00ffff
+      font: verdana-9px
+      text-align: center
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      height: 14
+
+    BotTextEdit
+      id: playerName
+      anchors.top: authorTag.bottom
+      anchors.left: parent.left
+      margin-top: 2
+      width: 72
+      height: 20
+
+    ComboBox
+      id: vocSelect
+      anchors.top: playerName.top
+      anchors.left: playerName.right
+      margin-left: 3
+      width: 44
+      height: 20
+
+    Button
+      id: addButton
+      text: Add
+      anchors.top: playerName.top
+      anchors.right: parent.right
+      anchors.left: vocSelect.right
+      margin-left: 3
+      height: 20
+
+    ComboBox
+      id: playerList
+      anchors.top: playerName.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 4
+
+    Button
+      id: removeButton
+      text: Remove
+      anchors.top: playerList.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 3
+      height: 18
+
+    Button
+      id: toggleButton
+      text: START
+      anchors.top: removeButton.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 4
+      height: 20
+
+    Button
+      id: resetButton
+      text: RESET SCAN
+      anchors.top: toggleButton.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 3
+      height: 20
+
+    Button
+      id: veryFarOpen
+      text: VERY FAR
+      anchors.top: resetButton.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 3
+      height: 20
+
+    ScrollablePanel
+      id: onlineList
+      image-source: /images/ui/menubox
+      image-border: 4
+      image-border-top: 17
+      anchors.top: veryFarOpen.bottom
+      anchors.bottom: parent.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 5
+      padding: 3
+      vertical-scrollbar: vipScroll
+      layout:
+        type: verticalBox
+
+    BotSmallScrollBar
+      id: vipScroll
+      anchors.top: onlineList.top
+      anchors.bottom: onlineList.bottom
+      anchors.right: onlineList.right
+      margin-top: 2
+      margin-bottom: 2
+      margin-right: 2
+]], modules.game_interface.getRightPanel())
+
+trackerWindow:setup()
+
+-- BOTON ORIGINAL PARA ABRIR/CERRAR LA VENTANA PRINCIPAL
+local openBtn = UI.Button("Lista Enemigos (By Undersky)", function()
+  if trackerWindow:isVisible() then
+    trackerWindow:hide()
+  else
+    trackerWindow:show()
+    trackerWindow:raise()
+    trackerWindow:focus()
+  end
+end)
+openBtn:setColor("#00ffff")
+
+-- VENTANA INDEPENDIENTE VERY FAR
+local veryFarWindow = g_ui.loadUIFromString([[
+MiniWindow
+  id: veryFarWindow
+  !text: tr('Enemigos Very Far')
+  height: 260
+  width: 230
+  background-color: #111A24
+  @onClose: self:hide()
+
+  MiniWindowContents
+    background-color: #111A24
+    padding: 4
+
+    Label
+      id: farTitle
+      !text: tr('Fuera De Trainers')
+      color: #00ffff
+      font: verdana-9px
+      text-align: center
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      height: 16
+
+    Button
+      id: clearFar
+      text: LIMPIAR LISTA
+      anchors.top: farTitle.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 3
+      height: 20
+
+    ScrollablePanel
+      id: farPlayersList
+      anchors.top: clearFar.bottom
+      anchors.bottom: parent.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 4
+      padding: 2
+      vertical-scrollbar: farScroll
+      layout:
+        type: verticalBox
+
+    BotSmallScrollBar
+      id: farScroll
+      anchors.top: farPlayersList.top
+      anchors.bottom: farPlayersList.bottom
+      anchors.right: farPlayersList.right
+      margin-top: 2
+      margin-bottom: 2
+      margin-right: 2
+]], modules.game_interface.getRightPanel())
+
+veryFarWindow:hide()
+local closeFarBtn = veryFarWindow:getChildById('closeButton')
+if closeFarBtn then
+  closeFarBtn.onClick = function()
+    veryFarWindow:hide()
+  end
+end
+
+local minFarBtn = veryFarWindow:getChildById('minimizeButton')
+local farMinimized = false
+local savedFarHeight = 260
+if minFarBtn then
+  minFarBtn.onClick = function()
+    farMinimized = not farMinimized
+    if farMinimized then
+      savedFarHeight = veryFarWindow:getHeight()
+      veryFarWindow:setHeight(24)
+      if farUi then farUi:hide() end
+    else
+      veryFarWindow:setHeight(savedFarHeight)
+      if farUi then farUi:show() end
+    end
+  end
+end
+
+
+local farUi = veryFarWindow:getChildById('contentsPanel') or veryFarWindow.contentsPanel
+
+local vocColors = {
+  ED = "#3399ff",
+  MS = "#ff55ff",
+  EK = "#FF0000",
+  RP = "#00FF00",
+  None = "#cccccc"
+}
+
+local farRowOTUI = [[
+Panel
+  height: 18
+  margin-top: 1
+
+  Button
+    id: farRemove
+    text: x
+    font: verdana-9px
+    width: 14
+    height: 14
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 10
+
+  Button
+    id: farExiva
+    text: exiva
+    font: verdana-9px
+    width: 30
+    height: 14
+    anchors.right: farRemove.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 2
+
+  Label
+    id: farName
+    color: white
+    anchors.left: parent.left
+    anchors.right: farExiva.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 2
+    margin-right: 3
+]]
+
+local function refreshVeryFarList()
+  local list = farUi:getChildById('farPlayersList')
+  if not list then return end
+  list:destroyChildren()
+  for _, savedName in ipairs(storage.vipTracker.veryFar) do
+    local row = g_ui.loadUIFromString(farRowOTUI, list)
+    local label = row:getChildById('farName')
+    local playerVoc = storage.vipTracker.vocations[savedName] or "None"
+
+    if playerVoc ~= "None" then
+      local vColor = vocColors[playerVoc] or "white"
+      if label.setColoredText then
+        label:setColoredText({
+          savedName .. " ", "white",
+          "[" .. playerVoc .. "]", vColor
+        })
+      else
+        label:setText(savedName .. " [" .. playerVoc .. "]")
+      end
+    else
+      label:setText(savedName)
+    end
+
+    row:getChildById('farExiva').onClick = function()
+      say('exiva "' .. savedName .. '"')
+    end
+    row:getChildById('farRemove').onClick = function()
+      for i, name in ipairs(storage.vipTracker.veryFar) do
+        if name:lower() == savedName:lower() then
+          table.remove(storage.vipTracker.veryFar, i)
+          break
+        end
+      end
+      refreshVeryFarList()
+    end
+  end
+end
+
+farUi.clearFar.onClick = function()
+  storage.vipTracker.veryFar = {}
+  refreshVeryFarList()
+end
+
+local ui = trackerWindow.contentsPanel
+ui.veryFarOpen:setColor("#00ffff")
+ui.veryFarOpen.onClick = function()
+  if veryFarWindow:isVisible() then
+    veryFarWindow:hide()
+  else
+    veryFarWindow:show()
+    veryFarWindow:raise()
+    veryFarWindow:focus()
+  end
+end
+
+local function addVeryFarPlayer(playerName)
+  playerName = playerName:gsub("^%s+", ""):gsub("%s+$", "")
+  if playerName == "" then return end
+  for _, savedName in ipairs(storage.vipTracker.veryFar) do
+    if savedName:lower() == playerName:lower() then return end
+  end
+  table.insert(storage.vipTracker.veryFar, playerName)
+  refreshVeryFarList()
+end
+
+refreshVeryFarList()
+
+-- VOCACIONES
+ui.vocSelect:addOption("None")
+ui.vocSelect:addOption("ED")
+ui.vocSelect:addOption("MS")
+ui.vocSelect:addOption("EK")
+ui.vocSelect:addOption("RP")
+
+local selectedPlayer = nil
+local currentIndex = 1
+local currentChecking = nil
+local currentCheckStarted = 0
+
+local delayBetweenChecks = 2000
+local responseTimeout = 3000
+local lastCheckTime = 0
+
+-- ACTUALIZAR LISTA
+local function refreshCombo()
+  if ui.playerList.clear then
+    ui.playerList:clear()
+  elseif ui.playerList.clearOptions then
+    ui.playerList:clearOptions()
+  end
+
+  for _, name in ipairs(storage.vipTracker.players) do
+    ui.playerList:addOption(name)
+  end
+end
+
+-- AGREGAR JUGADOR
+ui.addButton.onClick = function()
+  local name = ui.playerName:getText()
+  name = name:gsub("\n",""):gsub("\r",""):match("^%s*(.-)%s*$")
+
+  if name == "" then return end
+
+  for _, p in ipairs(storage.vipTracker.players) do
+    if p:lower() == name:lower() then return end
+  end
+
+  local currentVoc = ui.vocSelect:getCurrentOption().text
+  storage.vipTracker.vocations[name] = currentVoc
+
+  table.insert(storage.vipTracker.players, name)
+  ui.playerName:setText("")
+  refreshCombo()
+end
+
+-- ELIMINAR JUGADOR
+ui.removeButton.onClick = function()
+  if not selectedPlayer then return end
+
+  for i, p in ipairs(storage.vipTracker.players) do
+    if p == selectedPlayer then
+      table.remove(storage.vipTracker.players, i)
+      storage.vipTracker.status[p] = nil
+      storage.vipTracker.checked[p] = nil
+      storage.vipTracker.vocations[p] = nil
+      break
+    end
+  end
+
+  selectedPlayer = nil
+  refreshCombo()
+end
+
+ui.playerList.onOptionChange = function(_, text)
+  selectedPlayer = text
+end
+
+-- START / STOP
+ui.toggleButton.onClick = function()
+  storage.vipTracker.enabled = not storage.vipTracker.enabled
+
+  if storage.vipTracker.enabled then
+    currentIndex = 1
+    currentChecking = nil
+    currentCheckStarted = 0
+    lastCheckTime = 0
+    storage.vipTracker.checked = {}
+    ui.toggleButton:setText("STOP")
+  else
+    currentChecking = nil
+    ui.toggleButton:setText("START")
+  end
+end
+
+-- RESET SCAN
+ui.resetButton.onClick = function()
+  storage.vipTracker.checked = {}
+  currentIndex = 1
+  currentChecking = nil
+  currentCheckStarted = 0
+  lastCheckTime = 0
+end
+
+-- DETECTAR RESPUESTAS EXIVA
+onTextMessage(function(mode, text)
+  local originalText = text or ""
+  local lowerText = originalText:lower()
+  local farStart, farEnd = lowerText:find(" is very far to the ", 1, true)
+  if farStart then
+    local playerName = originalText:sub(1, farStart - 1)
+    addVeryFarPlayer(playerName)
+  end
+
+  if not currentChecking then return end
+
+  text = lowerText
+
+  if text:find("not online") then
+    storage.vipTracker.status[currentChecking] = false
+    currentChecking = nil
+
+  elseif text:find("very far")
+      or text:find("north")
+      or text:find("south")
+      or text:find("east")
+      or text:find("west")
+      or text:find("standing next to you") then
+
+    storage.vipTracker.status[currentChecking] = true
+    currentChecking = nil
+  end
+end)
+
+-- ESCANEO AUTOMATICO CONTINUO
+macro(200, function()
+  if not storage.vipTracker.enabled then return end
+  if #storage.vipTracker.players == 0 then return end
+
+  local now = os.time() * 1000
+
+  -- LIBERAR ESCANEO SI EXIVA NO RESPONDE
+  if currentChecking then
+    if now - currentCheckStarted < responseTimeout then
+      return
+    end
+    currentChecking = nil
+  end
+
+  -- ESPERAR 2 SEGUNDOS ENTRE JUGADORES
+  if now - lastCheckTime < delayBetweenChecks then
+    return
+  end
+
+  if currentIndex > #storage.vipTracker.players then
+    storage.vipTracker.enabled = false
+    currentChecking = nil
+    ui.toggleButton:setText("START")
+    return
+  end
+
+  local name = storage.vipTracker.players[currentIndex]
+
+  currentChecking = name
+  currentCheckStarted = now
+  lastCheckTime = now
+
+  say('exiva "' .. name .. '"')
+
+  currentIndex = currentIndex + 1
+end)
+
+---------------------------------------------------
+-- UI OUTPUT + INDIVIDUAL EXIVA BUTTONS
+---------------------------------------------------
+
+local rowOTUI = [[
+Panel
+  height: 18
+  margin-top: 1
+
+  Button
+    id: exivaBtn
+    text: exiva
+    font: verdana-9px
+    width: 30
+    height: 14
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 10
+
+  Label
+    id: nameLabel
+    color: yellow
+    anchors.left: parent.left
+    anchors.right: exivaBtn.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 2
+    margin-right: 3
+]]
+
+local lastRenderHash = ""
+
+-- ACTUALIZAR JUGADORES ONLINE
+macro(500, function()
+  if not ui then return end
+
+  local content = ui:getChildById('onlineList')
+  if not content then return end
+
+  local online = {}
+  local currentHash = ""
+
+  for name, state in pairs(storage.vipTracker.status) do
+    if state then
+      table.insert(online, name)
+    end
+  end
+
+  table.sort(online)
+
+  for _, name in ipairs(online) do
+    local voc = storage.vipTracker.vocations[name] or "None"
+    currentHash = currentHash .. name .. ":" .. voc .. ";"
+  end
+
+  if currentHash == lastRenderHash then
+    return
+  end
+
+  lastRenderHash = currentHash
+
+  local scrollBar = ui:getChildById('vipScroll')
+  local oldScroll = scrollBar and scrollBar:getValue() or 0
+
+  content:destroyChildren()
+
+  local header = g_ui.createWidget("Label", content)
+  header:setText("ONLINE (" .. #online .. ")")
+  header:setColor("#00ffff")
+
+  for _, name in ipairs(online) do
+    local playerName = name
+    local playerVoc = storage.vipTracker.vocations[playerName] or "None"
+
+    local row = g_ui.loadUIFromString(rowOTUI, content)
+    local label = row:getChildById('nameLabel')
+    local exivaButton = row:getChildById('exivaBtn')
+
+    if playerVoc ~= "None" then
+      local vColor = vocColors[playerVoc] or "white"
+
+      if label.setColoredText then
+        label:setColoredText({
+          playerName .. " ", "white",
+          "[" .. playerVoc .. "]", vColor
+        })
+      else
+        label:setText(playerName .. " [" .. playerVoc .. "]")
+      end
+    else
+      label:setText(playerName)
+    end
+
+    exivaButton.onClick = function()
+      say('exiva "' .. playerName .. '"')
+    end
+  end
+
+  if scrollBar then
+    schedule(50, function()
+      if scrollBar then
+        scrollBar:setValue(oldScroll)
+      end
+    end)
+  end
+end)
+
+-- RESTAURAR ESTADO START / STOP
+if storage.vipTracker.enabled then
+  ui.toggleButton:setText("STOP")
+end
+
+refreshCombo()
+
+modules.game_textmessage.displayGameMessage("[Lista Enemigos] By Undersky")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
